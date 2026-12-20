@@ -32,6 +32,13 @@ extern "C" {
 extern void analogWrite( uint32_t ulPin, uint32_t ulValue ) ;
 
 /*
+ * \brief Reads the value of an analog input (A0-A5, or 0-5), 0 to 1023.
+ *
+ * \param ulPin
+ */
+extern int analogRead( uint32_t ulPin ) ;
+
+/*
  * \brief Set the resolution of analogWrite parameters. Default is 8 bits (range from 0 to 255).
  *
  * \param res

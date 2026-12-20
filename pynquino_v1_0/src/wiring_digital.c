@@ -16,66 +16,55 @@
   Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
+/* Digital I/O for the PYNQ Arduino IOP, through the AXI GPIO and the io_switch of the
+ * PYNQ MicroBlaze BSP. The first version used XGpioPs (the GPIO of the ARM side), which
+ * the IOP does not have. */
+
 #include "Arduino.h"
 #include "wiring_int.h"
+#include "gpio.h"
+#include "timer.h"
+#include "xio_switch.h"
 
-#include "xparameters.h"
+static gpio handle[NUM_DIGITAL_PINS];
+static uint8_t pin_use[NUM_DIGITAL_PINS];	/* PIN_UNUSED, PIN_GPIO or PIN_PWM */
 
 #ifdef __cplusplus
  extern "C" {
 #endif
 
+/* Called by analogWrite() when it takes a pin for PWM. */
+void pynquino_pin_set_pwm(uint32_t pin)
+{
+	pin_use[pin] = PIN_PWM;
+}
+
 void pinMode(uint32_t pin, uint32_t mode)
 {
-//	uint32_t bit = 1 << (pin & 0x1F);
-//	XGpioPs_SetDirectionPin(&Gpio, ledpin, 1);
-//	XGpioPs_SetOutputEnablePin(&Gpio, ledpin, 1);
+	if (pin >= NUM_DIGITAL_PINS) return;
 
-	if (mode==INPUT) {
-		XGpioPs_SetDirectionPin(&Gpio, pin, 0);
-		XGpioPs_SetDirectionPin(&Gpio, pin, 0);
-	} else {
-		XGpioPs_SetDirectionPin(&Gpio, pin, 1);
-		XGpioPs_SetDirectionPin(&Gpio, pin, 1);
+	if (pin_use[pin] == PIN_PWM) timer_pwm_stop(pynquino_pwm_timer(pin));
+	if (pin_use[pin] != PIN_GPIO) {
+		handle[pin] = gpio_open(pin);	/* also routes the pin to the GPIO */
+		pin_use[pin] = PIN_GPIO;
 	}
-
-
-//	if      (pin < 32)  { if (mode==INPUT) { GPO_3_shadow |= bit; } else { GPO_3_shadow &= ~bit; } GPO_3 = GPO_3_shadow; } // 0..31 support real Tristate 
-//        else if (pin < 64)  { if (mode==INPUT) { GPO_4_shadow |= bit; } else { GPO_4_shadow &= ~bit; } GPO_4 = GPO_4_shadow; } // 32..63 support real Tristate 
-//        else if (pin < 96)  { if (mode==INPUT) { GPO_3_shadow |= bit; } else { GPO_3_shadow &= ~bit; } GPO_3 = GPO_3_shadow; } // 64..95  output only or open-collector
-//        else if (pin < 128) { if (mode==INPUT) { GPO_4_shadow |= bit; } else { GPO_4_shadow &= ~bit; } GPO_4 = GPO_4_shadow; } // 96..127 
-
-	return;
+	/* The AXI GPIO has no pull-ups: INPUT_PULLUP acts as INPUT. */
+	gpio_set_direction(handle[pin], mode == OUTPUT ? GPIO_OUT : GPIO_IN);
 }
 
 void digitalWrite(uint32_t pin, uint32_t val)
 {
-#ifdef XPAR_XGPIOPS_NUM_INSTANCES
-	XGpioPs_WritePin(&Gpio, pin, val & 1);
-#endif
-
-	return;
+	if (pin >= NUM_DIGITAL_PINS || pin_use[pin] == PIN_UNUSED) return;
+	if (pin_use[pin] == PIN_PWM) pinMode(pin, OUTPUT);	/* ends PWM, as on the Uno */
+	gpio_write(handle[pin], val ? 1 : 0);
 }
 
 int digitalRead(uint32_t pin)
 {
-
-
-//	if      (pin < 32)  { if ((GPI_1) & bit) return HIGH; return LOW; }
-//	else if (pin < 64)  { if ((GPI_2) & bit) return HIGH; return LOW; }
-//	else if (pin < 96)  { if ((GPI_3) & bit) return HIGH; return LOW; }
-//	else if (pin < 128) { if ((GPI_4) & bit) return HIGH; return LOW;
-//	} else return LOW;
-#ifdef XPAR_XGPIOPS_NUM_INSTANCES
-	return XGpioPs_ReadPin(&Gpio, pin);	
-#endif
-
-//	return LOW;
-  	
+	if (pin >= NUM_DIGITAL_PINS || pin_use[pin] != PIN_GPIO) return LOW;
+	return gpio_read(handle[pin]) ? HIGH : LOW;
 }
-
 
 #ifdef __cplusplus
 }
 #endif
-

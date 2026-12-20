@@ -2,6 +2,35 @@
 ## What is this
 This is an Arduino API porting to PYNQ by Xilinx. You'll be able to compile Arduino sketches on the PYNQ.
 
+## Status
+Written for the Arduino IOP (MicroBlaze) of the PYNQ-Z1 base overlay, PYNQ v3.0.
+
+| Part | State |
+|---|---|
+| `pinMode`, `digitalWrite`, `digitalRead` | AXI GPIO. There are no pull-ups: `INPUT_PULLUP` acts as `INPUT` |
+| `micros`, `millis`, `delay`, `delayMicroseconds` | AXI Timer 5. Call one of them (not `delayMicroseconds`) at least every 42.9 s, or time is lost |
+| `analogWrite` | 1 kHz PWM on D3, D5, D6, D9, D10 (AXI Timers 0 to 4). No PWM on D11: its timer keeps the time |
+| `analogRead` | A0 to A5 through the XADC, 0 to 1023. Full scale is that of the XADC, not 5 V |
+| `shiftIn`, `shiftOut`, `interrupts`, `noInterrupts` | Available |
+| `attachInterrupt`, `Serial`, `SPI`, `Wire`, `String`, `pulseIn` | **Not available.** The C++ files in `src/` are unfinished and are not built |
+
+Do not call `delay_us()` or `delay_ms()` of the PYNQ BSP in a sketch: they use Timer 5 too.
+
+Until December 2026 the GPIO functions used the GPIO driver of the ARM side (`XGpioPs`), so
+`wiring_digital.c` did not compile for the IOP, and `delayMicroseconds` and `analogWrite` were empty.
+
+### Tests
+```sh
+bash test/host_test.sh        # logic, on a PC
+bash test/build_check.sh      # build, on a PYNQ board
+sudo bash test/hw_test.sh     # on the hardware, about 2 minutes, loads the base overlay
+```
+
+Checked on a PYNQ-Z1 on 2026-12-20 with `hw_test.sh`: `micros`, `millis` and `delay` over 100 s, and
+that `analogRead`, `digitalRead` and `analogWrite` return. **Not checked**: the levels on the GPIO
+pins, the PWM waveform, the accuracy of `analogRead`, and the library build through `make` in
+`boards/sw_repo` (below).
+
 ## How to use 
 
 ### Prerequisites 1. Fix mailbox_bram library

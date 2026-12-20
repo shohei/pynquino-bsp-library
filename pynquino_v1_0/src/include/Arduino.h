@@ -33,6 +33,7 @@ extern "C"{
 #define _BV(a)          1<<a
 
 #include "registers.h"
+#include "mb_interface.h"	/* for interrupts() and noInterrupts() */
 #include "wiring_constants.h"
 
 #define clockCyclesPerMicrosecond() ( F_CPU / 1000000L )

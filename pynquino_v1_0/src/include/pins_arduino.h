@@ -19,6 +19,16 @@
 #ifndef Pins_Arduino_h
 #define Pins_Arduino_h
 
+#define NUM_DIGITAL_PINS 20	/* D0-D13, A0-A5 */
+#define NUM_ANALOG_INPUTS 6
+
+#define A0 14
+#define A1 15
+#define A2 16
+#define A3 17
+#define A4 18
+#define A5 19
+
 
 
 

@@ -33,6 +33,8 @@ PYNQUINO_DIR = .
 LIB_SRCS = $(PYNQUINO_DIR)/itoa.c \
            $(PYNQUINO_DIR)/wiring_digital.c \
            $(PYNQUINO_DIR)/wiring.c \
+           $(PYNQUINO_DIR)/wiring_analog.c \
+           $(PYNQUINO_DIR)/wiring_shift.c \
            $(PYNQUINO_DIR)/wmain.c
           
 # create PYNQUINO_SRCS based on configured options

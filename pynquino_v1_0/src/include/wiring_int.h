@@ -23,23 +23,13 @@
 extern "C" {
 #endif
 
-#include "xparameters.h"
+#include <stdint.h>
 
-#ifdef XPAR_XGPIOPS_NUM_INSTANCES
+/* Use of a pin, shared by wiring_digital.c and wiring_analog.c */
+enum { PIN_UNUSED, PIN_GPIO, PIN_PWM };
 
-//#include "xscugic.h"
-#include "xgpiops.h"
-
-//extern XScuGic IntcInstance;
-extern XGpioPs Gpio;
-
-#endif
-
-#ifdef PROC_MICROBLAZE
-
-
-#endif
-
+extern void pynquino_pin_set_pwm(uint32_t pin);
+extern int pynquino_pwm_timer(uint32_t pin);	/* AXI timer of a PWM pin, or -1 */
 
 #ifdef __cplusplus
 }

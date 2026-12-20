@@ -1,145 +1,118 @@
-//#include "xil_cache.h"
+/*
+  Copyright (c) 2011 Arduino.  All right reserved.
+
+  This library is free software; you can redistribute it and/or
+  modify it under the terms of the GNU Lesser General Public
+  License as published by the Free Software Foundation; either
+  version 2.1 of the License, or (at your option) any later version.
+
+  This library is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+  See the GNU Lesser General Public License for more details.
+
+  You should have received a copy of the GNU Lesser General Public
+  License along with this library; if not, write to the Free Software
+  Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
+*/
+
+/* Time functions for the PYNQ Arduino IOP. Counter 0 of AXI Timer 5 runs freely at the
+ * MicroBlaze clock. delay_us() and delay_ms() of the PYNQ BSP use the same timer, so do not
+ * call them in a sketch; delay() and delayMicroseconds() below replace them. */
 
 #include "Arduino.h"
 #include "wiring_int.h"
-
-#include "xparameters.h"
-
-#include "xtmrctr.h"
-XTmrCtr TimerCounterInst;
-
-//#include "xiomodule_l.h"
-
-// PIT1 uses FIT1 prescaler
-//#define TMR_MICROS     (*(volatile uint32_t *)( XPAR_IOMODULE_0_BASEADDR + XTC_TCR_OFFSET  + (XTC_TIMER_COUNTER_OFFSET*0) ))
-//#define TMR_MICROS_TLR (*(volatile uint32_t *)( XPAR_IOMODULE_0_BASEADDR + XTC_TLR_OFFSET  + (XTC_TIMER_COUNTER_OFFSET*0) ))
-//#define TMR_MICROS_CTR (*(volatile uint32_t *)( XPAR_IOMODULE_0_BASEADDR + XTC_TCSR_OFFSET + (XTC_TIMER_COUNTER_OFFSET*0) ))
-
-// PIT2 uses FIT2 prescaler
-//#define TMR_MILLIS     (*(volatile uint32_t *)( XPAR_IOMODULE_0_BASEADDR + XTC_TCR_OFFSET  + (XTC_TIMER_COUNTER_OFFSET*1) ))
-//#define TMR_MILLIS_TLR (*(volatile uint32_t *)( XPAR_IOMODULE_0_BASEADDR + XTC_TLR_OFFSET  + (XTC_TIMER_COUNTER_OFFSET*1) ))
-//#define TMR_MILLIS_CTR (*(volatile uint32_t *)( XPAR_IOMODULE_0_BASEADDR + XTC_TCSR_OFFSET + (XTC_TIMER_COUNTER_OFFSET*1) ))
-
-// PIT3 no prescaler, system clock direct
-//#define TMR_DELAY     (*(volatile uint32_t *)( XPAR_IOMODULE_0_BASEADDR + XTC_TCR_OFFSET  + (XTC_TIMER_COUNTER_OFFSET*2) ))
-//#define TMR_DELAY_TLR (*(volatile uint32_t *)( XPAR_IOMODULE_0_BASEADDR + XTC_TLR_OFFSET  + (XTC_TIMER_COUNTER_OFFSET*2) ))
-//#define TMR_DELAY_CTR (*(volatile uint32_t *)( XPAR_IOMODULE_0_BASEADDR + XTC_TCSR_OFFSET + (XTC_TIMER_COUNTER_OFFSET*2) ))
-
+#include "mb_interface.h"
 #include "xil_printf.h"
+#include "xio_switch.h"
+#include "xparameters.h"
+#include "xtmrctr.h"
 
+#define TICKS_PER_US (XPAR_MICROBLAZE_CORE_CLOCK_FREQ_HZ / 1000000U)
+#define MSR_IE 0x2U
+#define DELAY_CHUNK_MS 10000U
 
-#ifdef XPAR_XGPIOPS_NUM_INSTANCES
+static XTmrCtr tmr;
 
-#include "xgpiops.h"
-//#include "xscugic.h"
-//#include "xtime_l.h"
-
-//XScuGic IntcInstance;
-XGpioPs Gpio;
-//XTime tCurrent;
-
-#endif
-
-//#define ledpin 7
-
-void init()
+static inline uint32_t ticks(void)
 {
-	int Status;
-	//int i, j;
-	//unsigned long * addr;
+	return XTmrCtr_GetTimerCounterReg(
+		XPAR_IOP_ARDUINO_TIMERS_SUBSYSTEM_TIMER_5_BASEADDR, 0);
+}
 
-//	xil_printf("wiring.c init() - enter\n\r");
+void init(void)
+{
+	init_io_switch();	/* without this the first access to a pin can hang */
 
-#ifdef XPAR_XGPIOPS_NUM_INSTANCES
-	//XScuGic_Config *IntcConfig;
-	XGpioPs_Config *GPIOConfigPtr;
+	if (XTmrCtr_Initialize(&tmr, XPAR_IOP_ARDUINO_TIMERS_SUBSYSTEM_TIMER_5_DEVICE_ID)
+			!= XST_SUCCESS) {
+		xil_printf("pynquino: timer 5 could not be initialized\r\n");
+		return;
+	}
+	XTmrCtr_SetOptions(&tmr, 0, XTC_AUTO_RELOAD_OPTION);
+	XTmrCtr_Start(&tmr, 0);
+}
 
+/* The 32-bit counter wraps every 42.9 s. Adding up the differences keeps micros() correct up
+ * to its own wrap at 2^32 us (about 71 minutes), as on the Uno, provided that micros(),
+ * millis() or delay() is called at least once every 42.9 s. Safe to call from interrupts. */
+uint32_t micros(void)
+{
+	static uint32_t last, rest, us;
+	uint32_t msr = mfmsr(), now, d, t;
 
-	// Start millis and micros timers
-//	TMR_MICROS_CTR = (XTC_CSR_ENABLE_TMR_MASK | XTC_CSR_AUTO_RELOAD_MASK);
-//	TMR_MILLIS_CTR = (XTC_CSR_ENABLE_TMR_MASK | XTC_CSR_AUTO_RELOAD_MASK);
-
-//	TMR_MICROS_TLR = 0xFFFFFFFF;
-//	TMR_MILLIS_TLR = 0xFFFFFFFF;
-
-	// Enable the timer used for delay timing,no auto reload
-//	TMR_DELAY_CTR = (XTC_CSR_ENABLE_TMR_MASK | XTC_CSR_AUTO_RELOAD_MASK);
-
-
-	GPIOConfigPtr = XGpioPs_LookupConfig(XPAR_PS7_GPIO_0_DEVICE_ID);
-	Status = XGpioPs_CfgInitialize(&Gpio, GPIOConfigPtr, GPIOConfigPtr ->BaseAddr);
-
-//	XGpioPs_SetDirectionPin(&Gpio, ledpin, 1);
-//	XGpioPs_SetOutputEnablePin(&Gpio, ledpin, 1);
-//	XGpioPs_WritePin(&Gpio, ledpin, 1);
-
-#endif
-
-//	xil_printf("wiring.c init() - exit\n\r");
-  Status;
-  Status = XTmrCtr_Initialize(&TimerCounterInst, XPAR_IOP_ARDUINO_TIMERS_SUBSYSTEM_TIMER_5_DEVICE_ID);
-  if (Status != XST_SUCCESS) {
-    printf("Timer Initialize Error\n\r");
-        return XST_FAILURE;
-  }
-  XTmrCtr_SetOptions(&TimerCounterInst, 0, XTC_AUTO_RELOAD_OPTION);
-  XTmrCtr_Start(&TimerCounterInst, 0);
+	microblaze_disable_interrupts();
+	now = ticks();
+	d = now - last;
+	last = now;
+	us += d / TICKS_PER_US;
+	rest += d % TICKS_PER_US;
+	if (rest >= TICKS_PER_US) {
+		rest -= TICKS_PER_US;
+		us++;
+	}
+	t = us;
+	if (msr & MSR_IE) microblaze_enable_interrupts();
+	return t;
 }
 
 uint32_t millis(void)
 {
-	//unsigned int millis = ~TMR_MILLIS;
-  //XTime_GetTime(&tCurrent);
-  //u32 micros =  1.0 * (tCurrent) / (COUNTS_PER_SECOND/1000000L);
-  //u32 millis = micros/1000;
-  //printf("Output took %d ms.\n",millis);
-  uint32_t millis = (uint32_t) micros() / 1000.0;
-	return millis;
+	static uint32_t base, ms;
+	uint32_t msr = mfmsr(), d, t;
+
+	microblaze_disable_interrupts();
+	d = (micros() - base) / 1000U;
+	base += d * 1000U;
+	ms += d;
+	t = ms;
+	if (msr & MSR_IE) microblaze_enable_interrupts();
+	return t;
 }
 
-uint32_t micros(void)
+static void wait_ticks(uint64_t left)
 {
-	//unsigned int micros = ~TMR_MICROS;
-  //XTime_GetTime(&tCurrent);
-  //u32 micros =  1.0 * (tCurrent) / (COUNTS_PER_SECOND/1000000L);
+	uint32_t last = ticks(), now;
 
-  uint32_t micros = (uint32_t) XTmrCtr_GetValue(&TimerCounterInst, 0) / 100.0;
-  //uint32_t micros = 0;
-	return micros;
+	for (;;) {
+		now = ticks();
+		if ((uint32_t)(now - last) >= left) return;
+		left -= (uint32_t)(now - last);
+		last = now;
+	}
 }
 
-volatile int xx;
-
-void delay(uint32_t value)
+void delayMicroseconds(uint32_t us)
 {
-	//TMR_DELAY = value * 1000;
-	//while ((TMR_DCR & 0x200) == 0);
-#ifdef XPAR_XGPIOPS_NUM_INSTANCES
-	int x = value*50000;
-	while(x--) xx++;
-#endif
-
-#ifdef PROC_MICROBLAZE
-	int x = value*1000;
-	while(x--) xx++;
-
-#endif
-
-
-//  	delayMicroseconds(value * 1000);
-
+	wait_ticks((uint64_t)us * TICKS_PER_US);
 }
 
-void delayMicroseconds(uint32_t value)
+void delay(uint32_t ms)
 {
-//        TMR_DELAY_CTR = (XTC_CSR_ENABLE_TMR_MASK | XTC_CSR_AUTO_RELOAD_MASK);
-//        TMR_DELAY_TLR = value * 100;
-
-//	while(TMR_DELAY)
-		;
-
-//	int x = value;
-//	while(x--) xx++;
-
+	for (; ms > DELAY_CHUNK_MS; ms -= DELAY_CHUNK_MS) {
+		wait_ticks((uint64_t)DELAY_CHUNK_MS * 1000U * TICKS_PER_US);
+		micros();	/* keeps the time across counter wraps */
+	}
+	wait_ticks((uint64_t)ms * 1000U * TICKS_PER_US);
+	micros();
 }
-
