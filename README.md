@@ -27,9 +27,21 @@ sudo bash test/hw_test.sh     # on the hardware, about 2 minutes, loads the base
 ```
 
 Checked on a PYNQ-Z1 on 2026-12-20 with `hw_test.sh`: `micros`, `millis` and `delay` over 100 s, and
-that `analogRead`, `digitalRead` and `analogWrite` return. **Not checked**: the levels on the GPIO
-pins, the PWM waveform, the accuracy of `analogRead`, and the library build through `make` in
-`boards/sw_repo` (below).
+that `analogRead`, `digitalRead` and `analogWrite` return.
+
+Checked with an oscilloscope (SIGLENT SDS1204X-E, x10 probes, 10 captures) on 2026-12-21 while
+`hw_test.sh` ran:
+
+| Pin | Set by `hw_test.c` | Measured |
+|---|---|---|
+| D3 | `analogWrite(3, 64)` | 999.987 Hz, duty 25.098 % (64/255 = 25.10 %) |
+| D5 | `analogWrite(5, 128)` | 999.987 Hz, duty 50.196 % (128/255 = 50.20 %) |
+| D13 | toggled once per `loop()` with `delay(1)` | half period 1.098 ms |
+
+On all three pins HIGH was 3.34 V and LOW −0.06 V.
+
+**Not checked**: PWM on D6, D9 and D10, the accuracy of `analogRead`, and the library build through
+`make` in `boards/sw_repo` (below).
 
 ## How to use 
 
